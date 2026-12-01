@@ -20,22 +20,26 @@ add_test_framework()
   fi
 }
 
-# Install the newest cgreen release. GitHub redirects releases/latest to the
-# newest release's tag, which is resolved here at build time so a rebuild
-# picks up the next release by itself.
-readonly CGREEN_LATEST_URL=$(curl --silent --fail --output /dev/null --write-out '%{redirect_url}' \
-  https://github.com/cgreen-devs/cgreen/releases/latest)
-readonly CGREEN_TAG="${CGREEN_LATEST_URL##*/}"
+apt-get update
+apt-get install --yes cmake git
 
-# An empty tag means the redirect could not be read or has changed shape,
+# Install the newest cgreen release, resolved here at build time so a rebuild
+# picks up the next release by itself. The newest is the highest X.Y.Z tag,
+# not GitHub's releases/latest, which names whichever release was published
+# last, so a patch to an older line would win. git reads the tags without
+# the API, which rate limits by IP.
+readonly CGREEN_TAG=$(git ls-remote --tags --refs https://github.com/cgreen-devs/cgreen.git \
+  | sed --quiet 's|.*refs/tags/\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' \
+  | sort --version-sort \
+  | tail -n 1)
+
+# An empty tag means the tags could not be read or have changed shape,
 # not that cgreen stopped releasing, so stop rather than install nothing.
 if [ -z "${CGREEN_TAG}" ]; then
-  echo 'Found no cgreen release tag at github.com/cgreen-devs/cgreen' >&2
+  echo 'Found no cgreen X.Y.Z tag at github.com/cgreen-devs/cgreen' >&2
   exit 1
 fi
 
-apt-get update
-apt-get install --yes cmake git
 git clone --branch "${CGREEN_TAG}" https://github.com/cgreen-devs/cgreen.git
 cd cgreen
 cmake .
